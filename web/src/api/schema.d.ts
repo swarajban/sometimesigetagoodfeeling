@@ -678,6 +678,8 @@ export interface components {
             edit?: string | null;
             /** Title */
             title?: string[] | null;
+            /** Style Note */
+            style_note?: string | null;
             /** Footage */
             footage: string;
             /** Music */

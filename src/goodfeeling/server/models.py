@@ -61,6 +61,7 @@ class RunOptionsIn(BaseModel):
     music_start: str | None = None
     edit: str | None = None
     title: list[str] | None = Field(default=None, max_length=4)
+    style_note: str | None = Field(default=None, max_length=2000)
 
 
 class ImportRequest(RunOptionsIn):

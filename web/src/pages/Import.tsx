@@ -49,6 +49,7 @@ export function Import() {
   const [pace, setPace] = useState<string>('')
   const [musicStart, setMusicStart] = useState('')
   const [title, setTitle] = useState(['', '', ''])
+  const [styleNote, setStyleNote] = useState('')
 
   useEffect(() => {
     if (!lengthTouched) setLength(format === 'reel' ? '30' : '150')
@@ -219,6 +220,21 @@ export function Import() {
           </div>
         </Panel>
 
+        <Panel title="What this session is about">
+          <div className="space-y-2">
+            <textarea
+              value={styleNote}
+              onChange={(e) => setStyleNote(e.target.value)}
+              rows={3}
+              placeholder={settings.data?.style_note || 'Optional, e.g. "Family session: the kids are the point; favour shots where they are recognisable."'}
+              className="w-full rounded-md bg-ink-950 px-2.5 py-2 text-[13px] ring-1 ring-white/10 outline-none placeholder:text-zinc-600 focus:ring-accent/60"
+            />
+            <p className="text-[11.5px] text-zinc-500">
+              Scoring and the director follow it. Empty uses the style note from Settings.
+            </p>
+          </div>
+        </Panel>
+
         <Panel title="Intro title">
           <div className="space-y-2">
             {['Title, large (e.g. the drone)', 'Place', 'Date'].map((placeholder, i) => (
@@ -252,6 +268,7 @@ export function Import() {
                 pace: pace || null,
                 music_start: musicStart || null,
                 title: title.some((line) => line.trim()) ? title.filter((line) => line.trim()) : null,
+                style_note: styleNote.trim() || null,
               })
             }
           >

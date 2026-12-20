@@ -43,9 +43,18 @@ FORMATS = ("landscape", "reel")
 DEFAULT_LENGTH = {"landscape": 150.0, "reel": 30.0}
 
 
-def output_size(res: str, edit_format: str) -> tuple[int, int]:
+def output_size(res: str, edit_format: str, source: tuple[int, int] | None = None) -> tuple[int, int]:
+    """Output frame size. With the main source's size, a landscape edit never upscales past the source's height and
+    keeps the source's own aspect between 4:3 and 16:9, so 4:3 footage is neither cropped nor pillarboxed."""
     width, height = RESOLUTIONS[res]
-    return (height, width) if edit_format == "reel" else (width, height)
+    if edit_format == "reel":
+        return height, width
+    if source is None:
+        return width, height
+    src_w, src_h = source
+    height = min(height, src_h - src_h % 2)
+    aspect = min(16 / 9, max(4 / 3, src_w / src_h))
+    return round(height * aspect / 2) * 2, height
 
 
 class CostRefused(RuntimeError):
@@ -71,6 +80,7 @@ class RunOptions:
     fps: str | None = None
     render: bool = True
     title: list[str] | None = None
+    style_note: str | None = None
 
     def to_json(self) -> dict:
         return {k: str(v) if isinstance(v, Path) else v for k, v in asdict(self).items()}
@@ -143,7 +153,10 @@ def estimate_run(
     uncached = sum(
         1
         for s in segments
-        if project.db.cached_score(cache_key(clip_map[s.clip][0].fingerprint, s, settings.models.score)) is None
+        if project.db.cached_score(
+            cache_key(clip_map[s.clip][0].fingerprint, s, settings.models.score, settings.style_note)
+        )
+        is None
     )
     estimates = [estimate_scoring(uncached, settings.models.score, settings.score_batch_size)]
     if directing:
@@ -161,7 +174,9 @@ def estimate_run(
             looks = sum(
                 1
                 for cand in cands
-                if project.db.cached_moment(moment_key(infos[cand.clip].fingerprint, cand, settings.models.moments))
+                if project.db.cached_moment(
+                    moment_key(infos[cand.clip].fingerprint, cand, settings.models.moments, settings.style_note)
+                )
                 is None
             )
         estimates.append(estimate_looks(looks, settings.models.moments))
@@ -213,6 +228,7 @@ def score_step(
         effort=settings.effort.score,
         batch_size=settings.score_batch_size,
         progress=progress,
+        note=settings.style_note,
     )
     blend(segments, settings.weights, settings.props_penalty)
     project.write_json("analysis/segments.json", [s.model_dump() for s in segments])
@@ -258,11 +274,21 @@ def review_pool(
     return pool, starred, disliked, excluded
 
 
-def dominant_fps(clips: list[tuple[FlightInfo, ClipInfo, Path]]) -> Rate:
+def dominant_clip(clips: list[tuple[FlightInfo, ClipInfo, Path]]) -> ClipInfo:
+    """The clip whose frame rate and size cover the most footage."""
     weight: Counter = Counter()
     for _, clip, _ in clips:
-        weight[clip.fps] += clip.duration_s
-    return weight.most_common(1)[0][0]
+        weight[(clip.fps, clip.width, clip.height)] += clip.duration_s
+    fps, width, height = weight.most_common(1)[0][0]
+    return next(clip for _, clip, _ in clips if (clip.fps, clip.width, clip.height) == (fps, width, height))
+
+
+def dominant_fps(clips: list[tuple[FlightInfo, ClipInfo, Path]]) -> Rate:
+    """The most common source rate, divided by a whole number to at most 60 fps (100 -> 50, 120 -> 60), so
+    high-frame-rate footage plays at a normal rate and can be slowed down without blending frames."""
+    num, den = dominant_clip(clips).fps
+    step = math.ceil(num / den / 60 - 1e-9)
+    return normalize_rate((num, den * step)) if step > 1 else (num, den)
 
 
 def summary_key(settings: Settings, segments: list[Segment], offline: bool) -> str:
@@ -308,6 +334,8 @@ def run(
     check_edit_name(edit)
     length = options.length if options.length is not None else DEFAULT_LENGTH[options.format]
     data_root = settings.resolved_data_root(options.data_root)
+    if options.style_note and options.style_note.strip():
+        settings = settings.model_copy(update={"style_note": options.style_note.strip()})
     project = Project.open(data_root, options.footage, options.project)
     setup_logging(project)
     progress(f"Project '{project.slug}' in {project.root}" + (f", edit '{edit}'" if edit != DEFAULT_EDIT else ""))
@@ -373,6 +401,7 @@ def run(
         model=settings.models.moments,
         effort=settings.effort.moments,
         progress=progress,
+        note=settings.style_note,
     )
     progress(f"  {len(moments)} moments ({moment_stats})")
     choices = project.db.choices(project.id)
@@ -394,7 +423,10 @@ def run(
         pad = seconds_to_frames(0.5, clip_map[moment.clip][0].fps)
         extent[seg.id] = (max(lo, moment.start - pad), min(hi, moment.end + pad))
 
-    width, height = output_size(options.res, options.format)
+    main = dominant_clip(clips)
+    width, height = output_size(options.res, options.format, (main.width, main.height))
+    if (width, height) != output_size(options.res, options.format):
+        progress(f"  output {width}x{height}, the main footage's own size and shape ({main.width}x{main.height})")
     centre = {sid: centre_weight(path) for sid, path in strips.items()} if options.format == "reel" else {}
     for moment in moments:
         parts = [centre[s] for s in moment.segment_ids if s in centre]

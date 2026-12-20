@@ -111,6 +111,12 @@ def run(
     model_score: Annotated[str | None, typer.Option(help="Model for segment scoring.")] = None,
     model_understand: Annotated[str | None, typer.Option(help="Model for the session summary.")] = None,
     model_direct: Annotated[str | None, typer.Option(help="Model for directing and repair.")] = None,
+    style_note: Annotated[
+        str | None,
+        typer.Option(
+            help="What this session is about, for scoring and the director (default: the settings' style note)."
+        ),
+    ] = None,
     title: Annotated[
         list[str] | None,
         typer.Option(help="Intro title over the opening shot, one line per --title (the first is the large one)."),
@@ -156,6 +162,7 @@ def run(
                 music_end=end_s,
                 pace=pace_value,
                 title=[line for line in title or [] if line.strip()] or None,
+                style_note=style_note,
             ),
             settings,
             confirm=_confirm(yes),

@@ -58,7 +58,7 @@ class Settings(BaseModel):
     pace: str = "normal"
     lut: str | None = None
     stabilized_dir: str | None = None
-    flight_gap_s: float = 90.0
+    flight_gap_s: float = 30.0
     props_penalty: float = 0.0
     score_batch_size: int = 4
     max_cost_usd: float = 5.0
