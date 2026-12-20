@@ -218,6 +218,26 @@ hold: "full" if the move is worth playing in full (it builds and pays off), "sho
 hit of a second or two, "skip" if nothing here is worth using. worth: 1-10 for how much the full move deserves \
 screen time. payoff_s: the time of the single best instant. Answer by calling mark_moment."""
 
+SESSION_NOTE = """The pilot's note about this session:
+{note}
+
+Rate with this in mind. Where the note says what matters (people, a place, a mood), a segment or moment that shows \
+it well deserves a high score and a full hold even when the flying is slow, low, or calm; it ranks alongside the \
+best flying. Keep the penalties as defined."""
+
+
+def session_note(note: str) -> list[dict]:
+    """The pilot's session note as a leading text block, or nothing when there is none."""
+    return [{"type": "text", "text": SESSION_NOTE.format(note=note.strip())}] if note.strip() else []
+
+
+def note_key(note: str) -> str:
+    """Cache-key suffix for a session note: empty without one, so existing caches stay valid."""
+    import hashlib
+
+    return f"|note:{hashlib.sha256(note.strip().encode()).hexdigest()[:16]}" if note.strip() else ""
+
+
 MOMENT_TOOL = {
     "name": "mark_moment",
     "description": "Mark the natural start and end of the best move in these frames, in seconds of the clip.",

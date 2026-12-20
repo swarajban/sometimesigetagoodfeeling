@@ -112,6 +112,24 @@ director call is new.
 Each shot in the EDL has an optional `crop_x` (0 = keep the left edge, 0.5 = centre, the default, 1 = the right
 edge). Set it by hand for a shot whose subject is off-centre, then re-render with `render --from-edl`.
 
+### What a session is about
+
+The scoring prompt and the director are tuned for FPV flying: proximity, gaps, speed. For a session about something
+else (family, a place, an event), say so with `--style-note` on `run` or the "What this session is about" box on the
+Import screen, for example "Family session: the kids are the point; favour shots where they're recognisable." Scoring,
+the moments second look, and the director all get it, so people or a mood can rank alongside the best flying. Without
+one, the `style_note` from Settings is used; with neither, nothing changes. A note is part of the score and moment
+cache keys, so changing it re-scores (the estimate shows the cost first).
+
+### Output size and frame rate
+
+A landscape edit never upscales: `--res 4k` on 1080p footage renders at the footage's own size. It also keeps the
+main footage's shape between 4:3 and 16:9, so 1440x1080 or 3840x2880 footage renders 4:3 (1440x1080 at `--res 1080`)
+instead of being pillarboxed into 16:9. Footage above 60 fps renders at a whole fraction of it (100 fps as 50, 120 as
+60), which also lets the director use half-speed slow motion. Files from one recording that don't continue each other
+are separate flights after a 30 s gap (`flight_gap_s` in settings), so a quick land and relaunch gets its own takeoff
+and landing.
+
 ### Intro title
 
 `--title` (repeatable, one line each; also three fields on the Import screen) draws a title over the opening shot:

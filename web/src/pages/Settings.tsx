@@ -167,7 +167,7 @@ function SettingsForm({ initial }: { initial: SettingsOut }) {
               {paceMode === 'custom' && <TextInput className="w-20" value={draft.pace} onChange={(e) => setDraft({ ...draft, pace: e.target.value })} />}
             </div>
           </Field>
-          <Field label="Style note" hint="Goes into every director prompt.">
+          <Field label="Style note" hint="Goes into scoring and every director prompt, unless an import sets its own.">
             <textarea
               value={draft.style_note}
               onChange={(e) => setDraft({ ...draft, style_note: e.target.value })}

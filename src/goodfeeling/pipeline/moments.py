@@ -20,7 +20,7 @@ from PIL import Image, ImageDraw
 
 from goodfeeling.ai.client import Claude, image_block
 from goodfeeling.ai.pricing import image_tokens, text_tokens
-from goodfeeling.ai.prompts import MOMENT_PROMPT_VERSION, MOMENT_SYSTEM, MOMENT_TOOL
+from goodfeeling.ai.prompts import MOMENT_PROMPT_VERSION, MOMENT_SYSTEM, MOMENT_TOOL, note_key, session_note
 from goodfeeling.media.ffmpeg import run_ffmpeg
 from goodfeeling.pipeline.score import Estimate
 from goodfeeling.pipeline.strips import font
@@ -102,10 +102,10 @@ def candidate_limit(clips: dict[str, ClipInfo]) -> int:
     return int(min(30, max(6, round(footage_s / 20))))
 
 
-def cache_key(fingerprint: str, cand: Candidate, model: str) -> str:
+def cache_key(fingerprint: str, cand: Candidate, model: str, note: str = "") -> str:
     raw = (
         f"{fingerprint}|{cand.look_start}|{cand.look_end}|{cand.start}|{cand.end}|{LOOK_PARAMS}|{model}|"
-        f"{MOMENT_PROMPT_VERSION}"
+        f"{MOMENT_PROMPT_VERSION}{note_key(note)}"
     )
     return hashlib.sha256(raw.encode()).hexdigest()
 
@@ -211,6 +211,7 @@ def find_moments(
     model: str,
     effort: str,
     progress=print,
+    note: str = "",
 ) -> tuple[list[Moment], dict[str, int]]:
     infos = {cid: info for cid, (info, _) in clips.items()}
     cands = candidates(segments, extents, infos, candidate_limit(infos))
@@ -218,7 +219,7 @@ def find_moments(
     answers: dict[int, dict | None] = {}
     todo = []
     for i, cand in enumerate(cands):
-        cached = project.db.cached_moment(cache_key(infos[cand.clip].fingerprint, cand, model))
+        cached = project.db.cached_moment(cache_key(infos[cand.clip].fingerprint, cand, model, note))
         if cached is not None:
             answers[i] = cached
             stats["cached"] += 1
@@ -237,6 +238,7 @@ def find_moments(
                 for s in cand.segments
             )
             content = [
+                *session_note(note),
                 {
                     "type": "text",
                     "text": f"Clip {cand.clip}. The frames below run from {times[0]:.1f} s to "
@@ -264,7 +266,7 @@ def find_moments(
                 cand = cands[i]
                 info = infos[cand.clip]
                 project.db.store_moment(
-                    cache_key(info.fingerprint, cand, model),
+                    cache_key(info.fingerprint, cand, model, note),
                     fingerprint=info.fingerprint,
                     start=cand.look_start,
                     end=cand.look_end,

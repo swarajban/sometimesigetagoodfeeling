@@ -749,6 +749,7 @@ def create_app(data_root: Path | None = None) -> FastAPI:
             "project": req.project,
             "data_root": str(root),
             "title": [line.strip() for line in req.title or [] if line.strip()] or None,
+            "style_note": (req.style_note or "").strip() or None,
         }
         return m.ImportResult(project=project.slug, job=enqueue_run(project, options, edit))
 

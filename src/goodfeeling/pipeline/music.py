@@ -73,6 +73,29 @@ def _refine_phase(beats: np.ndarray, y: np.ndarray, sr: int) -> np.ndarray:
     return beats + best_shift
 
 
+def _lead_in(beats: np.ndarray, onset: np.ndarray, y: np.ndarray, sr: int) -> np.ndarray:
+    """Beats the tracker skipped before its first one (a track that opens straight on the beat): step back one beat
+    at a time while there is a clear onset there; the very start counts when the audio is already loud."""
+    import librosa
+
+    if len(beats) < 9:
+        return beats
+    period = float(np.median(np.diff(beats[:17])))
+    frames = np.clip(librosa.time_to_frames(beats, sr=sr, hop_length=HOP), 0, len(onset) - 1)
+    typical = float(np.median(onset[frames]))
+    loud_start = float(np.abs(y[: int(0.05 * sr)]).max(initial=0.0)) >= 0.1 * float(np.abs(y).max(initial=1e-9))
+    added = []
+    t = float(beats[0]) - period
+    while t > -0.03:
+        frame = int(librosa.time_to_frames(max(t, 0.0), sr=sr, hop_length=HOP))
+        strong = float(onset[max(frame - 1, 0) : frame + 2].max()) >= 0.5 * typical
+        if not (strong or (t < 0.05 and loud_start)):
+            break
+        added.append(max(t, 0.0))
+        t -= period
+    return np.concatenate([added[::-1], beats]) if added else beats
+
+
 def _beat_energy(rms: np.ndarray, beats: np.ndarray, sr: int) -> np.ndarray:
     import librosa
 
@@ -168,6 +191,8 @@ def analyze_music(path: str | Path, start_bpm: float = 120.0) -> MusicAnalysis:
     beats, regular = _regular_grid(np.asarray(tracked, dtype=float), duration)
     beats = _refine_phase(beats, y, SR)
     beats = beats[(beats >= 0) & (beats < duration)]
+    if not regular:
+        beats = _lead_in(beats, onset, y, SR)
     if len(beats) < 16:
         raise ValueError(
             f"{path.name}: found only {len(beats)} beats; pick a track with a clear beat of at least ~10 s"

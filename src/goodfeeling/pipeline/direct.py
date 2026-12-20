@@ -787,7 +787,8 @@ def director_prompt(ctx: Context, segments_table: str) -> str:
         f"Target: {ctx.window.beats} beats = {ctx.window.beats * spb:.1f} s at {ctx.music.tempo:.1f} BPM "
         f"(one beat = {spb:.3f} s). Requested length {ctx.target_s:.0f} s.",
         f"Style: {ctx.style}. Output {ctx.width}x{ctx.height} at {fps_float(ctx.out_fps):.3f} fps.",
-        f"Pilot's style note: {ctx.style_note or '(none)'}",
+        f"Pilot's note about this session (it decides what matters; where it differs from the FPV defaults, "
+        f"follow the note, and give what it asks for room to breathe): {ctx.style_note or '(none)'}",
     ]
     if ctx.notes:
         lines.append("Footage: " + " ".join(ctx.notes))

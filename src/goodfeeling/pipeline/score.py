@@ -12,7 +12,7 @@ from pathlib import Path
 
 from goodfeeling.ai.client import Claude, image_block
 from goodfeeling.ai.pricing import cost_usd, image_tokens, text_tokens
-from goodfeeling.ai.prompts import SCORE_PROMPT_VERSION, SCORE_SYSTEM, SCORE_TOOL
+from goodfeeling.ai.prompts import SCORE_PROMPT_VERSION, SCORE_SYSTEM, SCORE_TOOL, note_key, session_note
 from goodfeeling.pipeline.strips import (
     FRAME_PARAMS,
     GAP,
@@ -34,8 +34,8 @@ OUTPUT_TOKENS_PER_SEGMENT = 160
 THINKING_TOKENS_PER_REQUEST = 400
 
 
-def cache_key(fingerprint: str, seg: Segment, model: str) -> str:
-    raw = f"{fingerprint}|{seg.start}|{seg.end}|{FRAME_PARAMS}|{model}|{SCORE_PROMPT_VERSION}"
+def cache_key(fingerprint: str, seg: Segment, model: str, note: str = "") -> str:
+    raw = f"{fingerprint}|{seg.start}|{seg.end}|{FRAME_PARAMS}|{model}|{SCORE_PROMPT_VERSION}{note_key(note)}"
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
@@ -115,13 +115,14 @@ def score_segments(
     batch_size: int,
     progress=print,
     parallel: int = 4,
+    note: str = "",
 ) -> dict[str, int]:
     """Attach Claude scores to segments: from cache when possible, otherwise in batches."""
     stats = {"cached": 0, "scored": 0, "unscored": 0, "requests": 0}
     todo = []
     for seg in segments:
         clip = clips[seg.clip][0]
-        cached = project.db.cached_score(cache_key(clip.fingerprint, seg, model))
+        cached = project.db.cached_score(cache_key(clip.fingerprint, seg, model, note))
         if cached:
             seg.claude = Score.model_validate(cached)
             stats["cached"] += 1
@@ -137,7 +138,7 @@ def score_segments(
     def request(batch: list[Segment]) -> dict[str, Score]:
         from PIL import Image
 
-        content = []
+        content = session_note(note)
         for seg in batch:
             content.append({"type": "text", "text": segment_note(seg, clips[seg.clip][0])})
             content.append(image_block(Image.open(strips[seg.id])))
@@ -167,7 +168,7 @@ def score_segments(
             results[sid] = score
             clip = clips[seg.clip][0]
             project.db.store_score(
-                cache_key(clip.fingerprint, seg, model),
+                cache_key(clip.fingerprint, seg, model, note),
                 fingerprint=clip.fingerprint,
                 in_frame=seg.start,
                 out_frame=seg.end,
